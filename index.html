@@ -55,7 +55,9 @@
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 120));
 
-  const loadImg = p => { const im = new Image(); im.src = encodeURI(p); return im; };
+  // 图换了名字没换，加个版本号逼浏览器重新取一遍，不然老玩家看到的还是旧贴图
+  const ASSET_V = '2026-12-10a';
+  const loadImg = p => { const im = new Image(); im.src = encodeURI(p) + '?v=' + ASSET_V; return im; };
 
   // 像素数字字体。豆包那张图还没到，到了把路径填上就能用；
   // 没到之前 NUMF.ok 是 false，全部退回系统字体，不影响现在跑。
@@ -167,7 +169,7 @@
     heroIdx = Math.max(0, Math.min(ROSTER.length - 1, i));
     avatarReady = false;
     const r = ROSTER[heroIdx];
-    avatar.src = encodeURI((r.path || './chars/') + r.file);
+    avatar.src = encodeURI((r.path || './chars/') + r.file) + '?v=' + ASSET_V;
   }
   loadHero(Number(new URLSearchParams(location.search).get('hero') || 1) - 1);
 
@@ -230,10 +232,19 @@ const AUTO = new URLSearchParams(location.search).get('auto') === '1'; // 测长
   let LVG = null, LVGX = -1, LVGY = -1;    // 升级聚光灯，玩家不动就一直用同一张
   let HUDG = null;                        // 顶上那条渐变底板，建一次就够
   const pops = [];                            // 伤害飘字：打多少就写多少，不猜
-  function dmgPop(en, v) {
+  // 击退：肉盾和精英推不动，突进吃两倍，鬼魂穿过去只吃一半
+  const KB_TAG = { tank: 0, elite: 0, rusher: 1.9, phase: 0.5 };
+  function dmgPop(en, v, ox, oy, kb) {
     if (!(v > 0) || !isFinite(v)) return;
     pops.push({ x: en.x + (Math.random() * 12 - 6), y: en.y - en.r - 6, v: Math.round(v), life: 0.62, max: 0.62 });
     if (pops.length > 30) pops.shift();
+    if (!kb || !isFinite(ox) || !isFinite(oy) || en.death) return;
+    const m = KB_TAG[en.tag] == null ? 1 : KB_TAG[en.tag];
+    if (!m) return;
+    const dx = en.x - ox, dy = en.y - oy, d = Math.hypot(dx, dy) || 1;
+    const p = kb * m * (0.85 + Math.random() * 0.3);
+    en.kx = (en.kx || 0) + (dx / d) * p;
+    en.ky = (en.ky || 0) + (dy / d) * p;
   }
   const P = { x: 0, y: 0, r: 15, hp: 100, max: 100, spd: 215, face: 1, walk: 0, walkT: 0, dir: 'down', moving: false, aimX: 0, aimY: 1 };
 
@@ -470,7 +481,7 @@ const AUTO = new URLSearchParams(location.search).get('auto') === '1'; // 测长
       x: e.x, y: e.y, r: M.r, spr: M.spr, kind: k, tag: M.tag || '',
       hp: 10 * hard * curseMul() * M.hp * MAPS[mapSel].hp,
       spd: (52 + Math.random() * 18) * (1 + time / 1200) * M.spd * MAPS[mapSel].spd,
-      dmg: M.dmg, hit: 0, walk: Math.random() * 6, shoot: 1.4 + Math.random() * 1.2, rise: 0
+      dmg: M.dmg, hit: 0, walk: Math.random() * 6, shoot: 1.4 + Math.random() * 1.2, rise: 0, kx: 0, ky: 0
     });
     burst('dust', e.x, e.y, 2, 24, 55);
   }
@@ -513,7 +524,7 @@ const AUTO = new URLSearchParams(location.search).get('auto') === '1'; // 测长
       proj.push({
         kind: 'rice', x: P.x + Math.cos(a) * P.r, y: P.y + Math.sin(a) * P.r,
         a, vx: Math.cos(a) * 440 * shotMul(), vy: Math.sin(a) * 440 * shotMul(),
-        life: 1.7, r: 5, dmg: s.dmg, evo: isEvo(lv), hit: new Set()
+        life: 1.7, r: 5, dmg: s.dmg, kb: 70, evo: isEvo(lv), hit: new Set()
       });
     }
   }
@@ -530,7 +541,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
       proj.push({
         kind: 'slash', a: a0 + (i - (s.n - 1) / 2) * s.arc * 0.85,
         x: P.x, y: P.y, R: s.r, arc: s.arc,
-        dmg: s.dmg, life: 0.26 / shotMul(), maxLife: 0.26 / shotMul(), hit: new Set()
+        dmg: s.dmg, kb: 260, life: 0.26 / shotMul(), maxLife: 0.26 / shotMul(), hit: new Set()
       });
     }
   }
@@ -556,7 +567,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
         kind: 'ball', x: P.x, y: P.y, a,
         vx: Math.cos(a) * 480 * shotMul(), vy: Math.sin(a) * 480 * shotMul(),
         life: 1.7, r: 10, evo: isEvo(lv),
-        dmg: s.dmg, fieldR: s.r, hit: new Set()
+        dmg: s.dmg, kb: 55, fieldR: s.r, hit: new Set()
       });
     }
   }
@@ -571,7 +582,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
         kind: 'claw', delay: i * 0.11, a: a0,
         x: P.x + Math.cos(a0) * d, y: P.y + Math.sin(a0) * d,
         life: 0.18, r: 40,
-        dmg: s.dmg * (1 + i * 0.18), hit: new Set()
+        dmg: s.dmg * (1 + i * 0.18), kb: 300, hit: new Set()
       });
       if (isEvo(lv) && i === s.n - 1) P.dash = { t: 0.22, a: a0 };
     }
@@ -583,7 +594,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
       proj.push({
         kind: 'bible', ang: (i / s.n) * 6.2832, spin: 4.2,
         orbitR: s.r, lv,
-        dmg: s.dmg, life: 2.6 * durMul(), tick: 0,
+        dmg: s.dmg, kb: 90, life: 2.6 * durMul(), tick: 0,
         pageT: i === 0 ? 0.45 : -1, hit: new Set()
       });
     }
@@ -596,7 +607,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
         kind: 'shock', delay: i * 0.18,
         x: P.x, y: P.y, r: 24, maxR: Math.max(s.r, Math.hypot(LW, LH) * 0.62), spd: 360 * shotMul(),
         life: isEvo(lv) ? 6 : 4, echo: isEvo(lv),
-        dmg: s.dmg, hit: new Set()
+        dmg: s.dmg, kb: 340, hit: new Set()
       });
     }
   }
@@ -886,7 +897,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
           let da = Math.atan2(dy, dx) - b.a;
           da = Math.atan2(Math.sin(da), Math.cos(da));
           if (Math.abs(da) > b.arc / 2) continue;
-          en.hp -= b.dmg; dmgPop(en, b.dmg); en.hit = 0.12;
+          en.hp -= b.dmg; dmgPop(en, b.dmg, b.x, b.y, b.kb); en.hit = 0.12;
           b.hit.add(en);
           burst('blood', en.x, en.y, 2, 22, 70);
         }
@@ -900,7 +911,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
         for (const en of enemies) {
           if (en.hp <= 0 || b.hit.has(en)) continue;
           if ((en.x - b.x) ** 2 + (en.y - b.y) ** 2 < (en.r + b.hr) ** 2) {
-            en.hp -= b.dmg; dmgPop(en, b.dmg); en.hit = 0.12;
+            en.hp -= b.dmg; dmgPop(en, b.dmg, b.x, b.y, b.kb); en.hit = 0.12;
             b.hit.add(en);
             burst('hit', b.x, b.y, 2, 13.2, 70);
           }
@@ -920,7 +931,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
           for (const en of enemies) {
             if (en.hp <= 0) continue;
             if ((en.x - b.x) ** 2 + (en.y - b.y) ** 2 < (b.fieldR + en.r) ** 2) {
-              en.hp -= b.dmg; dmgPop(en, b.dmg); en.hit = 0.14;
+              en.hp -= b.dmg; dmgPop(en, b.dmg, b.x, b.y, b.kb); en.hit = 0.14;
             }
           }
           burst('smoke', b.x, b.y, 3, 28, 80);
@@ -939,7 +950,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
         for (const en of enemies) {
           if (en.hp <= 0 || b.hit.has(en)) continue;
           if ((en.x - b.x) ** 2 + (en.y - b.y) ** 2 < (b.r + en.r) ** 2) {
-            en.hp -= b.dmg; dmgPop(en, b.dmg); en.hit = 0.12;
+            en.hp -= b.dmg; dmgPop(en, b.dmg, b.x, b.y, b.kb); en.hit = 0.12;
             b.hit.add(en);
             burst('blood', b.x, b.y, 2, 20, 60);
           }
@@ -956,7 +967,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
         for (const en of enemies) {
           if (en.hp <= 0 || b.hit.has(en)) continue;
           if ((en.x - b.x) ** 2 + (en.y - b.y) ** 2 < (en.r + 26) ** 2) {
-            en.hp -= b.dmg; dmgPop(en, b.dmg); en.hit = 0.12;
+            en.hp -= b.dmg; dmgPop(en, b.dmg, b.x, b.y, b.kb); en.hit = 0.12;
             b.hit.add(en);
             burst('hit', b.x, b.y, 1, 12.1, 60);
           }
@@ -990,7 +1001,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
           if (en.hp <= 0 || b.hit.has(en)) continue;
           const d = Math.hypot(en.x - b.x, en.y - b.y);
           if (d < b.r && d > b.r - 40) {
-            en.hp -= b.dmg; dmgPop(en, b.dmg); en.hit = 0.12;
+            en.hp -= b.dmg; dmgPop(en, b.dmg, b.x, b.y, b.kb); en.hit = 0.12;
             b.hit.add(en);
             const a = Math.atan2(en.y - b.y, en.x - b.x);
             en.x += Math.cos(a) * 16;
@@ -1017,7 +1028,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
           for (const en of enemies) {
             if (en.hp <= 0 || b.hit.has(en)) continue;
             if ((en.x - b.x) ** 2 + (en.y - b.y) ** 2 < (en.r + b.r) ** 2) {
-              en.hp -= b.dmg; dmgPop(en, b.dmg); en.hit = 0.12;
+              en.hp -= b.dmg; dmgPop(en, b.dmg, b.x, b.y, b.kb); en.hit = 0.12;
               b.hit.add(en);
               burst('hit', b.x, b.y, 1, 12.1, 60);
               b.life = 0;                     // 碰到就炸，不穿
@@ -1040,7 +1051,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
             for (const en of enemies) {
               if (en.hp <= 0) continue;
               if ((en.x - b.x) ** 2 + (en.y - b.y) ** 2 < (b.r + en.r) ** 2) {
-                en.hp -= b.dmg * 0.7; dmgPop(en, b.dmg * 0.7);
+                en.hp -= b.dmg * 0.7; dmgPop(en, b.dmg * 0.7, b.x, b.y, b.kb);
                 en.hit = 0.1;
               }
             }
@@ -1060,7 +1071,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
         for (const en of enemies) {
           if (en.hp <= 0 || b.hit.has(en)) continue;
           if ((en.x - b.x) ** 2 + (en.y - b.y) ** 2 < (en.r + b.r) ** 2) {
-            en.hp -= b.dmg; dmgPop(en, b.dmg); en.hit = 0.12; b.hit.add(en);
+            en.hp -= b.dmg; dmgPop(en, b.dmg, b.x, b.y, b.kb); en.hit = 0.12; b.hit.add(en);
             burst('hit', b.x, b.y, 2, 13.2, 80);
             gone = true; break;
           }
@@ -1082,7 +1093,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
         const en = enemies[i];
         if (en.hp <= 0 || b.hit.has(en)) continue;
         if ((en.x - b.x) ** 2 + (en.y - b.y) ** 2 < (en.r + b.r) ** 2) {
-          en.hp -= b.dmg; dmgPop(en, b.dmg); en.hit = 0.12;
+          en.hp -= b.dmg; dmgPop(en, b.dmg, b.x, b.y, b.kb); en.hit = 0.12;
           b.hit.add(en);
           burst('hit', b.x, b.y, 2, 13.2, 80);
           b.life = 0;
@@ -1099,6 +1110,13 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
       // 红死神的血在出生那一刻就定死了，不跟着你升级往上涨——
       // 不然你越练越打不动它，一条命都在给它回血。
       en.walk += dt * 9;
+      if (en.kx || en.ky) {                  // 击退的余速，大约半秒收干净
+        en.x += en.kx * dt; en.y += en.ky * dt;
+        const damp = Math.pow(0.02, dt);
+        en.kx *= damp; en.ky *= damp;
+        if (Math.abs(en.kx) < 4) en.kx = 0;
+        if (Math.abs(en.ky) < 4) en.ky = 0;
+      }
       const dx0 = P.x - en.x, dy0 = P.y - en.y;
       const dist = Math.hypot(dx0, dy0) || 1;
       const a = Math.atan2(dy0, dx0);
@@ -1116,8 +1134,14 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
           en.x += (dx0 / dist) * es * dt; en.y += (dy0 / dist) * es * dt;
         }
       } else {
-        en.x += Math.cos(a) * es * dt;
-        en.y += Math.sin(a) * es * dt;
+        let mv = es;
+        if (en.tag === 'rusher') {              // 狼人：隔三秒冲一次，冲刺时快一倍多
+          en.chg = (en.chg == null ? 1.8 : en.chg) - dt;
+          if (en.chg <= 0) { en.chg = 3.2; en.dash = 0.55; burst('dust', en.x, en.y, 2, 18, 50); }
+          if (en.dash > 0) { en.dash -= dt; mv *= 2.2; }
+        }
+        en.x += Math.cos(a) * mv * dt;
+        en.y += Math.sin(a) * mv * dt;
       }
       if ((en.x - P.x) ** 2 + (en.y - P.y) ** 2 < (en.r + P.r) ** 2) {
         if (en.death) {                      // 碰死神：血条直接清空，不扣数字
@@ -1129,7 +1153,8 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
           dmgT = 0.6;
           burst('blood', P.x, P.y, 3, 20, 70);
         }
-        en.x -= Math.cos(a) * 28; en.y -= Math.sin(a) * 28;
+        en.x -= Math.cos(a) * (en.tag === 'phase' ? 0 : 28);
+        en.y -= Math.sin(a) * (en.tag === 'phase' ? 0 : 28);   // 鬼魂直接穿过你，不停下来磨
       }
     }
     dmgT -= dt;
@@ -1883,6 +1908,7 @@ const BTN_QUIT = { x: LW / 2 + 8, y: 136, w: 104, h: 50 };
           dx = Math.round(en.x - s2 / 2); dy = Math.round(en.y + en.r - dh);
         }
         if (em < 1 && !useAn) g.globalAlpha = 0.35 + 0.65 * em;
+        if (en.tag === 'phase') g.globalAlpha *= 0.62;      // 鬼魂半透明，看着就不实
         if (useAn) {
           const fi = em < 0.5 ? 0 : (em < 1 ? 1 : 2);            // 0 头手、1 半身、2 站定
           const fx0 = fi * an.fw;
@@ -2326,7 +2352,10 @@ const BTN_QUIT = { x: LW / 2 + 8, y: 136, w: 104, h: 50 };
     boss: enemies.filter(e => e.boss).map(e => e.boss + ':' + (e.hp === Infinity ? 'inf' : Math.round(e.hp))).join(','),
     w: slot.map(s => s.id + s.lv).join(','),
     p: PDEF.filter(d => pLv[d.id] > 0).map(d => d.id + pLv[d.id]).join(','),
-    kinds: [...new Set(proj.map(b => b.kind))].sort()
+    kinds: [...new Set(proj.map(b => b.kind))].sort(),
+    // 击退有没有真推出去：最近的一圈怪平均离玩家多远、现在还有多少只在被推
+    erd: enemies.length ? Math.round(enemies.reduce((s, e) => s + Math.hypot(e.x - P.x, e.y - P.y), 0) / enemies.length) : 0,
+    kb: enemies.filter(e => e.kx || e.ky).length
   });
   requestAnimationFrame(loop);
 })();
