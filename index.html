@@ -782,8 +782,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
       exp -= needExp(level);
       level++;
       rollCards();
-      state = 'levelup';
-      lvStart = uiT;
+      if (!NOLV) { state = 'levelup'; lvStart = uiT; }   // 录片子时用 nolv=1 关掉升级弹卡，画面别被挡住
       burst('wave', P.x, P.y, 1, 220, 0);      // 升级那一下身上炸开一圈
       burst('exp', P.x, P.y, 12, 34, 190);
       SFX.lvl();
@@ -2319,13 +2318,17 @@ const BTN_QUIT = { x: LW / 2 + 8, y: 136, w: 104, h: 50 };
   const qs = new URLSearchParams(location.search);
   if (qs.get('skip')) state = 'run';
   if (qs.get('page')) state = qs.get('page');
+  let NOLV = false;
+  if (qs.get('nolv')) NOLV = true;
   const dbgXp = Number(qs.get('xp') || 0);
   if (qs.get('fan')) slot.push({ id: 'fan', lv: 1, t: 0.2 });
   const wl = qs.get('w');
   if (wl) {
     const lv = Number(qs.get('wlv') || 3);
     for (const id of wl.split(',')) {
-      if (!WDEF[id] || slot.some(s => s.id === id)) continue;
+      if (!WDEF[id]) continue;
+      const have = slot.find(s => s.id === id);
+      if (have) { have.lv = lv; continue; }   // 已经在手里就抬级，别当重复跳掉
       if (slot.length >= SLOTS) break;
       slot.push({ id, lv, t: 0.2 });
     }
