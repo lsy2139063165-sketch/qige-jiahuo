@@ -2342,7 +2342,17 @@ const BTN_QUIT = { x: LW / 2 + 8, y: 136, w: 104, h: 50 };
   }
   if (dbgXp > 0) gainExp(dbgXp);
   const dbgT = Number(qs.get('t') || 0);
-  if (dbgT > 0) time = dbgT;
+  if (dbgT > 0) {
+    // 跳时间得把等级一起跳，不然一级人进六百秒等于直接送死，测不出后期
+    if (!qs.get('xp') && !qs.get('wlv')) {
+      const want = Math.min(40, Math.round(26 * Math.pow(dbgT / 300, 0.55)));
+      let need = 0;
+      for (let l = 1; l < want; l++) need += needExp(l);
+      if (need > 0) gainExp(need);
+      state = 'run';                     // gainExp 会停在升级页，这里按下去
+    }
+    time = dbgT;
+  }
   const dbgS = Number(qs.get('spd') || 0);            // 调试用：直接定倍速档
   if (dbgS > 0) spdIdx = Math.max(0, Math.min(SPDS.length - 1, dbgS - 1));
   window.__cardRect = cardRect;
