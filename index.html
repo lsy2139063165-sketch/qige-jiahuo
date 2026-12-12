@@ -56,7 +56,7 @@
   window.addEventListener('orientationchange', () => setTimeout(resize, 120));
 
   // 图换了名字没换，加个版本号逼浏览器重新取一遍，不然老玩家看到的还是旧贴图
-  const ASSET_V = '2026-12-10a';
+  const ASSET_V = '2026-12-12a';
   const loadImg = p => { const im = new Image(); im.src = encodeURI(p) + '?v=' + ASSET_V; return im; };
 
   // 像素数字字体。豆包那张图还没到，到了把路径填上就能用；
@@ -142,6 +142,20 @@
     bible: loadImg('./fx/子弹16/圣经.png'),
     sonic: loadImg('./fx/子弹16/声波.png')
   };
+  const EVO_SRC = {
+    rice: './fx/子弹evo/饭海.png', fan: './fx/子弹evo/扇阵.png',
+    axe: './fx/子弹evo/死亡螺旋.png', fire: './fx/子弹evo/炼狱.png',
+    claw: './fx/子弹evo/扑.png', bible: './fx/子弹evo/页阵.png',
+    sonic: './fx/子弹evo/回声.png'
+  };
+  const EVO_SPR = {}, EVO_OK = {};
+  for (const k in EVO_SRC) {
+    EVO_SPR[k] = loadImg(EVO_SRC[k]);
+    EVO_OK[k] = false;
+    EVO_SPR[k].onload = (() => { const kk = k; return () => { EVO_OK[kk] = true; }; })();
+  }
+  const eOk = k => !!EVO_OK[k];
+
   const B_OK = {};
   let bRiceOk = false, bFanOk = false;
   B_RICE.onload = () => { bRiceOk = true; };
@@ -1676,7 +1690,14 @@ const BTN_QUIT = { x: LW / 2 + 8, y: 136, w: 104, h: 50 };
     // 子弹
     for (const b of proj) {
       if (b.kind === 'rice') {
-        if (bRiceOk) {
+        if (b.evo && eOk('rice')) {
+          g.save();
+          g.translate(b.x, b.y);
+          g.rotate(b.a);
+          const er = 1.1 + Math.sin(time * 13 + b.x * 0.05) * 0.08;
+          g.drawImage(EVO_SPR.rice, -14 * er, -14 * er, 28 * er, 28 * er);
+          g.restore();
+        } else if (bRiceOk) {
           g.save();
           g.translate(b.x, b.y);
           g.rotate(b.a);
@@ -1710,7 +1731,8 @@ const BTN_QUIT = { x: LW / 2 + 8, y: 136, w: 104, h: 50 };
         g.save();
         g.translate(b.x, b.y);
         g.rotate(b.ang * 2.2);
-        if (bOk('axe')) g.drawImage(B_SPR.axe, -20, -20, 40, 40);
+        if (b.evo && eOk('axe')) g.drawImage(EVO_SPR.axe, -27, -27, 54, 54);
+        else if (bOk('axe')) g.drawImage(B_SPR.axe, -20, -20, 40, 40);
         else { g.fillStyle = '#d8d8e0'; g.fillRect(-14, -4, 28, 8); }
         g.restore();
       } else if (b.kind === 'ball') {
@@ -1718,7 +1740,8 @@ const BTN_QUIT = { x: LW / 2 + 8, y: 136, w: 104, h: 50 };
         g.translate(b.x, b.y);
         g.rotate(b.a);
         const sc = 1.3 + Math.sin(time * 24) * 0.12;
-        if (bOk('fire')) g.drawImage(B_SPR.fire, -14 * sc, -14 * sc, 28 * sc, 28 * sc);
+        if (b.evo && eOk('fire')) g.drawImage(EVO_SPR.fire, -21 * sc, -21 * sc, 42 * sc, 42 * sc);
+        else if (bOk('fire')) g.drawImage(B_SPR.fire, -14 * sc, -14 * sc, 28 * sc, 28 * sc);
         else { g.fillStyle = '#ff9a3c'; g.beginPath(); g.arc(0, 0, b.r, 0, Math.PI * 2); g.fill(); }
         g.restore();
       } else if (b.kind === 'claw') {
@@ -1727,7 +1750,8 @@ const BTN_QUIT = { x: LW / 2 + 8, y: 136, w: 104, h: 50 };
         g.translate(b.x, b.y);
         g.rotate(b.a);
         g.globalAlpha = 0.35 + 0.65 * k;
-        if (bOk('claw')) g.drawImage(B_SPR.claw, -22, -22, 44, 44);
+        if (b.evo && eOk('claw')) g.drawImage(EVO_SPR.claw, -27, -27, 54, 54);
+        else if (bOk('claw')) g.drawImage(B_SPR.claw, -22, -22, 44, 44);
         else {
           g.strokeStyle = '#ffe9f2'; g.lineWidth = 3;
           for (let j = -1; j <= 1; j++) {
@@ -1740,28 +1764,56 @@ const BTN_QUIT = { x: LW / 2 + 8, y: 136, w: 104, h: 50 };
         g.save();
         g.translate(b.x, b.y);
         g.rotate(b.ang * 1.6);
-        if (bOk('bible')) g.drawImage(B_SPR.bible, -17, -17, 34, 34);
+        if (b.evo && eOk('bible')) g.drawImage(EVO_SPR.bible, -21, -21, 42, 42);
+        else if (bOk('bible')) g.drawImage(B_SPR.bible, -17, -17, 34, 34);
         else { g.fillStyle = '#f0e0b0'; g.fillRect(-12, -14, 24, 28); }
         g.restore();
       } else if (b.kind === 'page') {
         g.save();
         g.translate(b.x, b.y);
         g.rotate(b.a);
-        g.fillStyle = '#f3ecd6';
-        g.fillRect(-5, -7, 10, 14);
-        g.fillStyle = 'rgba(90,80,60,0.55)';
-        g.fillRect(-3.5, -4, 7, 1.4);
-        g.fillRect(-3.5, -1, 7, 1.4);
+        if (b.evo && eOk('bible')) {
+          g.drawImage(EVO_SPR.bible, -12, -12, 24, 24);
+        } else {
+          g.fillStyle = '#f3ecd6';
+          g.fillRect(-5, -7, 10, 14);
+          g.fillStyle = 'rgba(90,80,60,0.55)';
+          g.fillRect(-3.5, -4, 7, 1.4);
+          g.fillRect(-3.5, -1, 7, 1.4);
+        }
         g.restore();
       } else if (b.kind === 'shock') {
         const k = Math.max(0, 1 - b.r / b.maxR);
         // 声波原来画两圈，半径两百的外圈描边在慢机器上卡成那样。留一圈，够看了。
+        if (b.evo) {                     // 回声：一圈顶在外圈不散，双色叠着刮
+          g.strokeStyle = `rgba(150,228,255,${0.2 + 0.55 * k})`;
+          g.lineWidth = 2.5 + 2 * k;
+          g.beginPath(); g.arc(b.x, b.y, b.r, 0, Math.PI * 2); g.stroke();
+          g.strokeStyle = `rgba(255,214,120,${0.12 + 0.38 * k})`;
+          g.lineWidth = 1.6;
+          g.beginPath(); g.arc(b.x, b.y, Math.max(6, b.r - 9), 0, Math.PI * 2); g.stroke();
+          for (let j = 0; j < 4; j++) {
+            const aa = time * 1.6 + j * 1.5708;
+            g.fillStyle = `rgba(226,248,255,${0.3 + 0.5 * k})`;
+            g.beginPath();
+            g.arc(b.x + Math.cos(aa) * b.r, b.y + Math.sin(aa) * b.r, 3.2, 0, Math.PI * 2);
+            g.fill();
+          }
+          continue;
+        }
         g.strokeStyle = `rgba(150,225,255,${0.15 + 0.6 * k})`;
         g.lineWidth = 3 + 4 * k;
         g.beginPath(); g.arc(b.x, b.y, b.r, 0, Math.PI * 2); g.stroke();
       } else if (b.kind === 'wind') {
         if (b.phase === 'fly') {
-          if (bFanOk) {
+          if (b.evo && eOk('fan')) {
+            g.save();
+            g.translate(b.x, b.y);
+            g.rotate(b.a);
+            const fs = 1 + Math.min(0.6, b.v / 900);
+            g.drawImage(EVO_SPR.fan, -17 * fs, -17 * fs, 34 * fs, 34 * fs);
+            g.restore();
+          } else if (bFanOk) {
             g.save();
             g.translate(b.x, b.y);
             g.rotate(b.a);
