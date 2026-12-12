@@ -56,7 +56,7 @@
   window.addEventListener('orientationchange', () => setTimeout(resize, 120));
 
   // 图换了名字没换，加个版本号逼浏览器重新取一遍，不然老玩家看到的还是旧贴图
-  const ASSET_V = '2026-12-12a';
+  const ASSET_V = '2026-12-12b';
   const loadImg = p => { const im = new Image(); im.src = encodeURI(p) + '?v=' + ASSET_V; return im; };
 
   // 像素数字字体。豆包那张图还没到，到了把路径填上就能用；
