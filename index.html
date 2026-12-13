@@ -586,6 +586,28 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
     }
   }
 
+  // 炼狱连锁：火星从烧着的那只跳到最近的邻居脚下，那一片才烧起来，自己不往回传
+  function spawnChain(x, y, dmg) {
+    let best = null, bd = 300 * 300;
+    for (const e of enemies) {
+      if (e.hp <= 0 || e.chainTo) continue;
+      const d = (e.x - x) ** 2 + (e.y - y) ** 2;
+      if (d < bd) { bd = d; best = e; }
+    }
+    const tx = best ? best.x : x, ty = best ? best.y : y;
+    if (best) best.chainTo = 1;
+    for (let i = 1; i <= 6; i++) {                 // 火星轨迹：从这只飘到那只
+      const k = i / 6;
+      burst('exp', x + (tx - x) * k, y + (ty - y) * k, 1, 22, 45);
+    }
+    proj.push({
+      kind: 'wind', phase: 'field', style: 'fire', noChain: true,
+      x: tx, y: ty, r: 32, fieldR: 32,
+      dmg, life: 1.8, tick: 0, spin: 0, evo: false, hit: new Set()
+    });
+    fx('wave', tx, ty, 70, 0.35, { add: true });
+  }
+
   function fireClaw(lv) {
     const a0 = aimAngle();
     P.face = Math.cos(a0) >= 0 ? 1 : -1;
@@ -1061,13 +1083,22 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
           b.tick -= dt;
           if (b.tick <= 0) {
             b.tick = 0.5;
+            let hitN = 0, chained = 0;
             for (const en of enemies) {
               if (en.hp <= 0) continue;
               if ((en.x - b.x) ** 2 + (en.y - b.y) ** 2 < (b.r + en.r) ** 2) {
                 en.hp -= b.dmg * 0.7; dmgPop(en, b.dmg * 0.7, b.x, b.y, b.kb);
                 en.hit = 0.1;
+                hitN++;
+                // 炼狱：烧着的往旁边溅火星，一只接着一只，每跳最多带一只
+                if (b.evo && !b.noChain && chained < 1 && !en.chainTo) {
+                  en.chainTo = 1; chained++;
+                  spawnChain(en.x, en.y, b.dmg * 0.45);
+                }
               }
             }
+            // 炼狱：这一次烧到的人越多，火场撑得越大，越厚越旺
+            if (b.evo && hitN > 1) b.r = Math.min(b.fieldR * 1.6, b.r + hitN * 1.0);
           }
           if (b.stick) {
             for (const en of enemies) {
@@ -2418,6 +2449,8 @@ const BTN_QUIT = { x: LW / 2 + 8, y: 136, w: 104, h: 50 };
     w: slot.map(s => s.id + s.lv).join(','),
     p: PDEF.filter(d => pLv[d.id] > 0).map(d => d.id + pLv[d.id]).join(','),
     kinds: [...new Set(proj.map(b => b.kind))].sort(),
+    fields: proj.filter(b => b.kind === 'wind' && b.phase === 'field').length,
+    chained: enemies.filter(e => e.chainTo).length,
     // 击退有没有真推出去：最近的一圈怪平均离玩家多远、现在还有多少只在被推
     erd: enemies.length ? Math.round(enemies.reduce((s, e) => s + Math.hypot(e.x - P.x, e.y - P.y), 0) / enemies.length) : 0,
     kb: enemies.filter(e => e.kx || e.ky).length
