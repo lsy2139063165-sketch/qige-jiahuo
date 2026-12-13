@@ -1022,7 +1022,7 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
               proj.push({
                 kind: 'wind', phase: 'field', style: 'page',
                 x: b.x, y: b.y, r: 34, fieldR: 34,
-                dmg: b.dmg * 0.6, life: 2.4, tick: 0, spin: 0, hit: new Set()
+                dmg: b.dmg * 0.6, life: 3.0, tick: 0, spin: 0, hit: new Set()
               });
             }
           }
@@ -1099,6 +1099,17 @@ function aimAngle() { return Math.atan2(P.aimY, P.aimX); }
             }
             // 炼狱：这一次烧到的人越多，火场撑得越大，越厚越旺
             if (b.evo && hitN > 1) b.r = Math.min(b.fieldR * 1.6, b.r + hitN * 1.0);
+          }
+          if (b.style === 'page') {          // 页阵：纸插在原地就是一道墙，怪推不进来
+            for (const en of enemies) {
+              if (en.hp <= 0 || en.boss) continue;
+              const dx = en.x - b.x, dy = en.y - b.y;
+              const d = Math.hypot(dx, dy), lim = b.r + en.r;
+              if (d < lim) {
+                if (d > 0.001) { const k = (lim - d) / d; en.x += dx * k; en.y += dy * k; }
+                else { en.x = b.x + lim; }
+              }
+            }
           }
           if (b.stick) {
             for (const en of enemies) {
